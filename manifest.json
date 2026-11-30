@@ -1,0 +1,39 @@
+{
+  "actualizado": "2026-11-30T19:08:23.924Z",
+  "fuente": "RadioID.net · user.csv",
+  "columnas": [
+    "id",
+    "callsign",
+    "fname",
+    "surname",
+    "city",
+    "state",
+    "country"
+  ],
+  "alcances": {
+    "venezuela": {
+      "registros": 743,
+      "bytes": 42443,
+      "partes": [
+        "venezuela.tsv"
+      ]
+    },
+    "latam": {
+      "registros": 31782,
+      "bytes": 1654480,
+      "partes": [
+        "latam.tsv"
+      ]
+    },
+    "global": {
+      "registros": 318813,
+      "bytes": 17040708,
+      "partes": [
+        "global-1.tsv",
+        "global-2.tsv",
+        "global-3.tsv",
+        "global-4.tsv"
+      ]
+    }
+  }
+}
