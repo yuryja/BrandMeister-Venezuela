@@ -96,6 +96,7 @@ Estructura geográfica que permite el tráfico regional entre estados limítrofe
 | **734015** | **YV1GDQ** | Ciudad Ojeda, Zulia | UHF | 439.600 MHz | 434.600 MHz | -5.000 MHz | CC1 | Activo Oficial |
 | **734026401** | **YV3ARO** | Araure, Portuguesa | VHF | 146.550 MHz | 146.550 MHz | Simplex | CC1 | Hotspot Alta Potencia |
 | **734046205** | **YV5FBP** | La Boyera, El Hatillo, Miranda | VHF | 146.550 MHz | 146.550 MHz | Simplex | CC1 | Hotspot Alta Potencia |
+| **734052705** | **YY2YMP** | Mérida, Estado Mérida | VHF | 146.550 MHz | 146.550 MHz | Simplex | CC1 | Hotspot Alta Potencia |
 
 > Para consultar la telemetría oficial y estado en tiempo real de cada dispositivo: [Directorio de Repetidores](https://brandmeisteryv.net/repetidores/)
 

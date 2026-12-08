@@ -123,7 +123,7 @@ function faqs_default_fallback(): array {
             'id' => 12,
             'category' => 'Repetidores y Cobertura',
             'question' => '¿Qué son los puntos de acceso comunitarios de alta potencia (Araure y La Boyera)?',
-            'answer_markdown' => "Son estaciones base comunitarias con radios de 25 a 50 vatios y antenas omnidireccionales elevadas que operan en **frecuencia simplex VHF 146.550 MHz (CC1)** en **Araure (YV3ARO)** y en **La Boyera / El Hatillo (YV5FBP)**, permitiendo que cualquier radioaficionado con un radio portátil de mano acceda a la red BrandMeister sin tener un hotspot propio.",
+            'answer_markdown' => "Son estaciones base comunitarias con radios de 25 a 50 vatios y antenas omnidireccionales elevadas que operan en **frecuencia simplex VHF 146.550 MHz (CC1)** en **Araure (YV3ARO)**, **La Boyera / El Hatillo (YV5FBP)** y **Mérida (YY2YMP)**, permitiendo que cualquier radioaficionado con un radio portátil de mano acceda a la red BrandMeister sin tener un hotspot propio.",
             'sort_order' => 12,
             'is_published' => 1
         ],
