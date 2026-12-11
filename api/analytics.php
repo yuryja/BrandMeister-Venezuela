@@ -240,6 +240,7 @@ function purge_old_rows(PDO $pdo): void {
     try {
         $pdo->exec("DELETE FROM bm_analytics_events WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 500");
         $pdo->exec("DELETE FROM bm_activity_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 500");
+        $pdo->exec("DELETE FROM bm_contact_messages WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 500");
         $pdo->exec("DELETE FROM bm_geo_cache WHERE created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 500");
     } catch (Exception $e) {
         error_log('[BM-YV Analytics] purga: ' . $e->getMessage());
