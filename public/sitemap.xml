@@ -183,4 +183,12 @@
     <priority>0.7</priority>
   </url>
 
+  <!-- Política de privacidad y cookies (RGPD) -->
+  <url>
+    <loc>https://brandmeisteryv.net/privacidad/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+
 </urlset>
