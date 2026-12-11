@@ -1,0 +1,79 @@
+<div class="cookie-notice" id="cookie-notice" hidden>
+  <p>
+    Este sitio solo usa cookies necesarias para su funcionamiento y para la protección de formularios. No usamos cookies de publicidad ni de seguimiento.
+    <a href="/privacidad/">Política de privacidad y cookies</a>
+  </p>
+  <button type="button" class="cookie-notice-ok" id="cookie-notice-ok">Entendido</button>
+</div>
+
+<script>
+  const KEY = 'bm_aviso_cookies';
+  const aviso = document.getElementById('cookie-notice');
+  const boton = document.getElementById('cookie-notice-ok');
+
+  try {
+    if (aviso && boton && localStorage.getItem(KEY) !== '1') {
+      aviso.hidden = false;
+      boton.addEventListener('click', () => {
+        localStorage.setItem(KEY, '1');
+        aviso.hidden = true;
+      });
+    }
+  } catch (_) {}
+</script>
+
+<style>
+  .cookie-notice {
+    position: fixed;
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1000;
+    max-width: 640px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1.1rem;
+    background: #FFFFFF;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.12));
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  .cookie-notice[hidden] {
+    display: none;
+  }
+
+  .cookie-notice p {
+    margin: 0;
+    flex: 1;
+  }
+
+  .cookie-notice a {
+    color: var(--bm-orange);
+    text-decoration: underline;
+  }
+
+  .cookie-notice-ok {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(232, 38, 28, 0.4);
+    background: var(--bm-gradient);
+    color: #FFFFFF;
+    cursor: pointer;
+  }
+
+  @media (max-width: 640px) {
+    .cookie-notice {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>
