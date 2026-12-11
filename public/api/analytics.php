@@ -35,7 +35,33 @@ function get_client_ip(): string {
 }
 
 /**
- * Canales de origen que sabemos reconocer, con el nombre que se ve en el panel.
+ * Identificador anónimo del visitante para contar visitantes únicos sin guardar la IP.
+ * Cambia cada día (UTC), así que no sirve para seguir a una persona de un día a otro.
+ * Sin ANALYTICS_SECRET no se puede calcular y el evento se guarda sin identificador.
+ */
+function bm_visitor_id(string $ip, string $userAgent): ?string {
+    $secret = trim((string)getenv('ANALYTICS_SECRET'));
+    if ($secret === '') {
+        return null;
+    }
+    $dayKey = hash_hmac('sha256', gmdate('Y-m-d'), $secret);
+    return hash_hmac('sha256', $ip . '|' . $userAgent, $dayKey);
+}
+
+/** Huella estable de una IP para la caché de ubicación (30 días). La IP no se guarda. */
+function bm_ip_hash(string $ip): ?string {
+    $secret = trim((string)getenv('ANALYTICS_SECRET'));
+    return $secret === '' ? null : hash_hmac('sha256', $ip, $secret);
+}
+
+/** Etiqueta corta y no identificable de un visitante para el panel (nunca la huella completa) */
+function bm_visitor_label(?string $visitorId): string {
+    if ($visitorId === null || $visitorId === '') return 'Sin ID';
+    if (strncmp($visitorId, 'historico:', 10) === 0) return 'Histórico';
+    return 'Visitante ' . strtoupper(substr($visitorId, 0, 6));
+}
+
+/** Canales de origen que sabemos reconocer, con el nombre que se ve en el panel.
  * El orden es el que se usa para mostrarlos cuando empatan.
  */
 const BM_TRAFFIC_LABELS = [
@@ -166,15 +192,15 @@ function detect_device_type(): string {
 /**
  * Ubicación ya conocida de esa IP en los últimos 30 días: evita salir a internet en cada visita
  * (una consulta externa por evento ralentiza el sitio y se puede usar para saturarlo).
+ * Se busca por huella (bm_ip_hash), nunca por la IP.
  */
-function cached_ip_location(?PDO $pdo, string $ip): ?array {
-    if (!$pdo) return null;
+function cached_ip_location(?PDO $pdo, ?string $ipHash): ?array {
+    if (!$pdo || $ipHash === null) return null;
     try {
         $stmt = $pdo->prepare("SELECT country_code, country_name, city, latitude, longitude
-            FROM bm_analytics_events
-            WHERE ip_address = :ip AND latitude IS NOT NULL AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY)
-            ORDER BY id DESC LIMIT 1");
-        $stmt->execute([':ip' => $ip]);
+            FROM bm_geo_cache
+            WHERE ip_hash = :h AND latitude IS NOT NULL AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY)");
+        $stmt->execute([':h' => $ipHash]);
         $row = $stmt->fetch();
         if (!$row) return null;
         return [
@@ -189,11 +215,32 @@ function cached_ip_location(?PDO $pdo, string $ip): ?array {
     }
 }
 
+function store_geo_cache(?PDO $pdo, ?string $ipHash, array $geo): void {
+    if (!$pdo || $ipHash === null || !is_numeric($geo['lat'] ?? null) || !is_numeric($geo['lon'] ?? null)) return;
+    try {
+        $stmt = $pdo->prepare("INSERT INTO bm_geo_cache (ip_hash, country_code, country_name, city, latitude, longitude, created_at)
+            VALUES (:h, :cc, :cn, :city, :lat, :lon, NOW())
+            ON DUPLICATE KEY UPDATE country_code = VALUES(country_code), country_name = VALUES(country_name),
+                city = VALUES(city), latitude = VALUES(latitude), longitude = VALUES(longitude), created_at = NOW()");
+        $stmt->execute([
+            ':h' => $ipHash,
+            ':cc' => substr(preg_replace('/[^A-Z]/', '', strtoupper((string)($geo['countryCode'] ?? ''))), 0, 2) ?: null,
+            ':cn' => mb_substr(strip_tags((string)($geo['country'] ?? '')), 0, 100) ?: null,
+            ':city' => mb_substr(strip_tags((string)($geo['city'] ?? '')), 0, 100) ?: null,
+            ':lat' => (float)$geo['lat'],
+            ':lon' => (float)$geo['lon'],
+        ]);
+    } catch (Exception $e) {
+        error_log('[BM-YV Analytics] caché geo: ' . $e->getMessage());
+    }
+}
+
 /** Retención: ni las analíticas ni el registro de actividad guardan IPs para siempre */
 function purge_old_rows(PDO $pdo): void {
     try {
         $pdo->exec("DELETE FROM bm_analytics_events WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 500");
         $pdo->exec("DELETE FROM bm_activity_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 500");
+        $pdo->exec("DELETE FROM bm_geo_cache WHERE created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 500");
     } catch (Exception $e) {
         error_log('[BM-YV Analytics] purga: ' . $e->getMessage());
     }
@@ -329,6 +376,7 @@ if ($action === 'track' || $_SERVER['REQUEST_METHOD'] === 'POST' && empty($actio
     $ipAddress = get_client_ip();
     $deviceType = detect_device_type();
     $userAgent = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255);
+    $visitorId = bm_visitor_id($ipAddress, $userAgent);
 
     // La procedencia la manda el navegador en el propio evento (document.referrer): la cabecera
     // Referer de esta petición siempre apunta a nuestra propia página, así que no sirve de origen.
@@ -368,11 +416,11 @@ if ($action === 'track' || $_SERVER['REQUEST_METHOD'] === 'POST' && empty($actio
 
     $pdo = get_db_connection();
 
-    // Freno contra abusos: máximo 120 eventos por IP cada 10 minutos
-    if ($pdo) {
+    // Freno contra abusos: máximo 120 eventos por visitante cada 10 minutos
+    if ($pdo && $visitorId !== null) {
         try {
-            $recent = $pdo->prepare("SELECT COUNT(*) FROM bm_analytics_events WHERE ip_address = :ip AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)");
-            $recent->execute([':ip' => $ipAddress]);
+            $recent = $pdo->prepare("SELECT COUNT(*) FROM bm_analytics_events WHERE visitor_id = :v AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)");
+            $recent->execute([':v' => $visitorId]);
             if ((int)$recent->fetchColumn() >= 120) {
                 send_json(['success' => true, 'logged' => false]);
             }
@@ -385,7 +433,14 @@ if ($action === 'track' || $_SERVER['REQUEST_METHOD'] === 'POST' && empty($actio
         purge_old_rows($pdo);
     }
 
-    $geo = cached_ip_location($pdo, $ipAddress) ?: resolve_ip_location($ipAddress);
+    $ipHash = bm_ip_hash($ipAddress);
+    $geo = cached_ip_location($pdo, $ipHash);
+    if (!$geo) {
+        $geo = resolve_ip_location($ipAddress);
+        if ($geo) {
+            store_geo_cache($pdo, $ipHash, $geo);
+        }
+    }
     if ($geo) {
         $countryCode = substr(preg_replace('/[^A-Z]/', '', strtoupper((string)($geo['countryCode'] ?? ''))), 0, 2) ?: $countryCode;
         $countryName = mb_substr(strip_tags((string)($geo['country'] ?? '')), 0, 100) ?: null;
@@ -406,9 +461,9 @@ if ($action === 'track' || $_SERVER['REQUEST_METHOD'] === 'POST' && empty($actio
     if ($pdo) {
         try {
             $stmt = $pdo->prepare("INSERT INTO bm_analytics_events
-                (event_type, event_category, entity_id, entity_title, platform, ip_address, country_code, country_name, city, latitude, longitude, user_agent, device_type, referrer, traffic_source, referrer_host, metadata)
+                (event_type, event_category, entity_id, entity_title, platform, visitor_id, country_code, country_name, city, latitude, longitude, user_agent, device_type, referrer, traffic_source, referrer_host, metadata)
                 VALUES
-                (:event_type, :event_category, :entity_id, :entity_title, :platform, :ip_address, :country_code, :country_name, :city, :latitude, :longitude, :user_agent, :device_type, :referrer, :traffic_source, :referrer_host, :metadata)");
+                (:event_type, :event_category, :entity_id, :entity_title, :platform, :visitor_id, :country_code, :country_name, :city, :latitude, :longitude, :user_agent, :device_type, :referrer, :traffic_source, :referrer_host, :metadata)");
             
             $stmt->execute([
                 ':event_type' => $eventType,
@@ -416,7 +471,7 @@ if ($action === 'track' || $_SERVER['REQUEST_METHOD'] === 'POST' && empty($actio
                 ':entity_id' => $entityId ?: null,
                 ':entity_title' => $entityTitle ?: null,
                 ':platform' => $platform ?: null,
-                ':ip_address' => $ipAddress,
+                ':visitor_id' => $visitorId,
                 ':country_code' => $countryCode ?: null,
                 ':country_name' => $countryName ?: null,
                 ':city' => $city ?: null,
@@ -487,14 +542,14 @@ if ($action === 'stats' || $action === 'summary') {
         // KPIs
         $kpisStmt = $pdo->query("SELECT
             SUM(CASE WHEN event_type = 'player_play' AND event_category NOT IN ('audio_heartbeat', 'audio_stop') THEN 1 ELSE 0 END) AS player_plays,
-            COUNT(DISTINCT CASE WHEN event_type = 'player_play' AND event_category NOT IN ('audio_heartbeat', 'audio_stop') THEN ip_address ELSE NULL END) AS unique_listeners,
+            COUNT(DISTINCT CASE WHEN event_type = 'player_play' AND event_category NOT IN ('audio_heartbeat', 'audio_stop') THEN visitor_id ELSE NULL END) AS unique_listeners,
             SUM(CASE WHEN event_type = 'link_click' THEN 1 ELSE 0 END) AS link_clicks,
             SUM(CASE WHEN event_type = 'post_view' THEN 1 ELSE 0 END) AS post_views,
             SUM(CASE WHEN event_type = 'post_share' THEN 1 ELSE 0 END) AS post_shares,
             SUM(CASE WHEN event_type = 'page_view' AND event_category = 'petra_view' THEN 1 ELSE 0 END) AS petra_views,
-            COUNT(DISTINCT CASE WHEN event_type = 'page_view' AND event_category = 'petra_view' THEN ip_address ELSE NULL END) AS petra_unique,
+            COUNT(DISTINCT CASE WHEN event_type = 'page_view' AND event_category = 'petra_view' THEN visitor_id ELSE NULL END) AS petra_unique,
             SUM(CASE WHEN event_type = 'page_view' AND event_category = 'pagina' THEN 1 ELSE 0 END) AS page_views,
-            COUNT(DISTINCT CASE WHEN event_type = 'page_view' AND event_category = 'pagina' THEN ip_address ELSE NULL END) AS unique_visitors,
+            COUNT(DISTINCT CASE WHEN event_type = 'page_view' AND event_category = 'pagina' THEN visitor_id ELSE NULL END) AS unique_visitors,
             COUNT(DISTINCT country_code) AS active_countries
             FROM bm_analytics_events
             WHERE 1 = 1 $since");
@@ -559,7 +614,7 @@ if ($action === 'stats' || $action === 'summary') {
 
         // Reproductor: Oyentes por IP y conteo
         $listenersStmt = $pdo->query("SELECT
-            ip_address AS ip,
+            visitor_id AS visitor,
             country_name AS country,
             country_code AS code,
             city,
@@ -567,13 +622,13 @@ if ($action === 'stats' || $action === 'summary') {
             MAX(created_at) AS last_active_ts
             FROM bm_analytics_events
             WHERE event_type = 'player_play' AND event_category NOT IN ('audio_heartbeat', 'audio_stop') $since
-            GROUP BY ip_address, country_name, country_code, city
+            GROUP BY visitor_id, country_name, country_code, city
             ORDER BY plays DESC LIMIT 10");
         $listenersRaw = $listenersStmt->fetchAll();
         $playerListeners = [];
         foreach ($listenersRaw as $row) {
             $playerListeners[] = [
-                'ip' => $row['ip'],
+                'visitor' => bm_visitor_label($row['visitor']),
                 'country' => $row['country'] ?: 'Desconocido',
                 'code' => $row['code'] ?: 'VE',
                 'city' => $row['city'] ?: 'Venezuela',
@@ -656,7 +711,7 @@ if ($action === 'stats' || $action === 'summary') {
         $petraStmt = $pdo->query("SELECT
             entity_id AS tg,
             COUNT(*) AS views,
-            COUNT(DISTINCT ip_address) AS unique_users
+            COUNT(DISTINCT visitor_id) AS unique_users
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND event_category = 'petra_view' $since
             GROUP BY entity_id");
@@ -705,7 +760,7 @@ if ($action === 'stats' || $action === 'summary') {
             country_name AS country,
             country_code AS code,
             COUNT(*) AS total_interactions,
-            COUNT(DISTINCT ip_address) AS unique_visitors,
+            COUNT(DISTINCT visitor_id) AS unique_visitors,
             SUM(CASE WHEN event_type = 'player_play' AND event_category NOT IN ('audio_heartbeat', 'audio_stop') THEN 1 ELSE 0 END) AS audio_plays,
             SUM(CASE WHEN event_type = 'page_view' AND event_category = 'petra_view' THEN 1 ELSE 0 END) AS petra_views,
             SUM(CASE WHEN event_type = 'post_view' THEN 1 ELSE 0 END) AS post_views,
@@ -739,7 +794,7 @@ if ($action === 'stats' || $action === 'summary') {
         // Origen de las visitas: por dónde llegó la gente al sitio.
         // Solo cuentan las entradas (la primera página de cada visita); la navegación de una
         // página a otra queda marcada como 'interno' y no se suma a ningún canal.
-        $sourcesStmt = $pdo->query("SELECT traffic_source AS source, COUNT(*) AS visits, COUNT(DISTINCT ip_address) AS people
+        $sourcesStmt = $pdo->query("SELECT traffic_source AS source, COUNT(*) AS visits, COUNT(DISTINCT visitor_id) AS people
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND event_category = 'pagina'
               AND traffic_source IS NOT NULL AND traffic_source <> 'interno' $since
@@ -762,7 +817,7 @@ if ($action === 'stats' || $action === 'summary') {
         }
 
         // Sitios concretos que nos enlazan (buscadores, foros, redes…)
-        $sitesStmt = $pdo->query("SELECT referrer_host AS host, traffic_source AS source, COUNT(*) AS visits, COUNT(DISTINCT ip_address) AS people
+        $sitesStmt = $pdo->query("SELECT referrer_host AS host, traffic_source AS source, COUNT(*) AS visits, COUNT(DISTINCT visitor_id) AS people
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND referrer_host IS NOT NULL AND referrer_host <> '' $since
             GROUP BY referrer_host, traffic_source
@@ -790,7 +845,7 @@ if ($action === 'stats' || $action === 'summary') {
         $devicesStmt = $pdo->query("SELECT 
             COALESCE(device_type, 'desktop') AS device, 
             COUNT(*) AS visits, 
-            COUNT(DISTINCT ip_address) AS people
+            COUNT(DISTINCT visitor_id) AS people
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND event_category <> 'petra_view' $since
             GROUP BY device
@@ -829,7 +884,7 @@ if ($action === 'stats' || $action === 'summary') {
         $daysStmt = $pdo->query("SELECT 
             WEEKDAY(created_at) AS day_idx, 
             COUNT(*) AS visits, 
-            COUNT(DISTINCT ip_address) AS people
+            COUNT(DISTINCT visitor_id) AS people
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND event_category <> 'petra_view' $since
             GROUP BY day_idx
@@ -869,7 +924,7 @@ if ($action === 'stats' || $action === 'summary') {
         $hoursStmt = $pdo->query("SELECT 
             HOUR(created_at) AS hour_idx, 
             COUNT(*) AS visits, 
-            COUNT(DISTINCT ip_address) AS people
+            COUNT(DISTINCT visitor_id) AS people
             FROM bm_analytics_events
             WHERE event_type = 'page_view' AND event_category <> 'petra_view' $since
             GROUP BY hour_idx
@@ -929,7 +984,7 @@ if ($action === 'stats' || $action === 'summary') {
             FROM bm_analytics_events
             WHERE event_type = 'codeplug_download' $since
             GROUP BY event_category, entity_id")->fetchAll();
-        $codeplugPeople = (int)$pdo->query("SELECT COUNT(DISTINCT ip_address) FROM bm_analytics_events
+        $codeplugPeople = (int)$pdo->query("SELECT COUNT(DISTINCT visitor_id) FROM bm_analytics_events
             WHERE event_type = 'codeplug_download' $since")->fetchColumn();
         $codeplugTotal = 0;
         $porModelo = [];
@@ -961,7 +1016,7 @@ if ($action === 'stats' || $action === 'summary') {
         ];
 
         // Buscador de indicativos: consultas, cuántas encontraron algo y las más buscadas
-        $lookupTotals = $pdo->query("SELECT COUNT(*) AS total, COUNT(DISTINCT ip_address) AS people,
+        $lookupTotals = $pdo->query("SELECT COUNT(*) AS total, COUNT(DISTINCT visitor_id) AS people,
                 SUM(CASE WHEN event_category = 'encontrado' THEN 1 ELSE 0 END) AS found
             FROM bm_analytics_events
             WHERE event_type = 'callsign_lookup' $since")->fetch() ?: [];
@@ -998,17 +1053,17 @@ if ($action === 'stats' || $action === 'summary') {
             COUNT(*) AS listeners
             FROM (
                 SELECT 
-                    e.ip_address,
+                    e.visitor_id,
                     e.country_name,
                     e.country_code,
                     e.event_category
                 FROM bm_analytics_events e
                 INNER JOIN (
-                    SELECT ip_address, MAX(id) AS max_id
+                    SELECT visitor_id, MAX(id) AS max_id
                     FROM bm_analytics_events
                     WHERE event_type = 'player_play'
                       AND created_at >= DATE_SUB(NOW(), INTERVAL 60 SECOND)
-                    GROUP BY ip_address
+                    GROUP BY visitor_id
                 ) m ON e.id = m.max_id
                 WHERE e.event_category != 'audio_stop'
             ) latest

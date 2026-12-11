@@ -41,4 +41,9 @@ return [
     // Solo si el sitio pasa por Cloudflare u otro proxy: cabecera con la IP real del visitante
     // (p. ej. 'CF-Connecting-IP'). Vacío = se usa la IP de la conexión, que nadie puede falsear.
     'TRUSTED_PROXY_HEADER' => '',
+
+    // Secreto para el identificador anónimo de visitantes (analíticas). Cadena aleatoria larga, por ejemplo:
+    //   php -r "echo bin2hex(random_bytes(32));"
+    // Cambiarlo reinicia el conteo de visitantes; no se debe compartir ni subir al repositorio.
+    'ANALYTICS_SECRET' => '',
 ];

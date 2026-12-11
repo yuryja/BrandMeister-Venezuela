@@ -277,6 +277,8 @@ if (pathSegments.length > 0) {
           // El panel y las plantillas del blog no son visitas del público
           const ruta = window.location.pathname;
           if (ruta.startsWith('/admin') || ruta.startsWith('/plantillas')) return;
+          // Respeta el "No rastrear" y el Control Global de Privacidad del navegador
+          if (navigator.doNotTrack === '1' || (navigator as any).globalPrivacyControl === true) return;
 
           const params = new URLSearchParams(window.location.search);
           // De un enlace compartido por nosotros: ?utm_source=whatsapp o el más corto ?ref=whatsapp
@@ -318,6 +320,7 @@ if (pathSegments.length > 0) {
       document.addEventListener('click', (e) => {
         const link = (e.target as HTMLElement | null)?.closest?.('a');
         if (!link || !link.href) return;
+        if (navigator.doNotTrack === '1' || (navigator as any).globalPrivacyControl === true) return;
         const href = link.getAttribute('href') || '';
         const isExternal = Boolean(link.host && link.host !== window.location.host);
         const isResourceKey = href.includes('repetidores') || href.includes('talkgroups') || href.includes('radioid') || href.includes('brandmeister') || (href.includes('petra') && !window.location.pathname.startsWith('/petra'));

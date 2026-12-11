@@ -95,7 +95,7 @@ interface AnalyticsData {
   map_points: MapPoint[];
   player: {
     countries: Array<{ country: string; code: string; plays: number; percent: number }>;
-    listeners: Array<{ ip: string; country: string; code: string; city: string; plays: number; last_active: string; status: string }>;
+    listeners: Array<{ visitor: string; country: string; code: string; city: string; plays: number; last_active: string; status: string }>;
     total_plays: number;
   };
   petra?: {
@@ -380,7 +380,7 @@ function renderDashboard(data: AnalyticsData) {
           const flag = getFlagEmoji(l.code);
           return `
             <tr>
-              <td><span class="ip-pill">${escapeHtml(l.ip)}</span></td>
+              <td><span class="ip-pill">${escapeHtml(l.visitor)}</span></td>
               <td>${flag} ${escapeHtml(l.city)}, ${escapeHtml(l.code)}</td>
               <td class="cell-num">
                 <span class="badge-count">${l.plays} ${l.plays === 1 ? 'vez' : 'veces'}</span>
