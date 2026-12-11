@@ -141,17 +141,33 @@ function login_session(array $userRow) {
     $_SESSION['pw_fp'] = password_fingerprint($userRow['password_hash']);
 }
 
+/**
+ * Huella diaria de la IP del cliente para frenos de abuso. No es la IP: cambia cada día (UTC)
+ * y no se puede revertir sin la clave del servidor. Null si no hay IP.
+ */
+function bm_daily_ip_hash() {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    if ($ip === '') return null;
+    $key = trim((string)getenv('ANALYTICS_SECRET'));
+    if ($key === '') {
+        // Sin secreto configurado: clave derivada de datos que solo existen en el servidor
+        $key = hash('sha256', 'bmyv|' . (string)getenv('DB_PASS') . '|' . __DIR__);
+    }
+    $dayKey = hash_hmac('sha256', gmdate('Y-m-d'), $key);
+    return hash_hmac('sha256', $ip, $dayKey);
+}
+
 /** Registra una acción en bm_activity_logs (nunca interrumpe la petición si falla) */
 function log_activity($userId, $action, $details = '') {
     $pdo = get_db_connection();
     if (!$pdo) return;
     try {
-        $stmt = $pdo->prepare("INSERT INTO bm_activity_logs (user_id, action, details, ip_address) VALUES (:u, :a, :d, :ip)");
+        $stmt = $pdo->prepare("INSERT INTO bm_activity_logs (user_id, action, details, ip_hash) VALUES (:u, :a, :d, :ip)");
         $stmt->execute([
             ':u' => $userId ?: null,
             ':a' => substr((string)$action, 0, 80),
             ':d' => is_string($details) ? $details : json_encode($details, JSON_UNESCAPED_UNICODE),
-            ':ip' => $_SERVER['REMOTE_ADDR'] ?? null,
+            ':ip' => bm_daily_ip_hash(),
         ]);
     } catch (Exception $e) {
         error_log('[BM-YV] log_activity: ' . $e->getMessage());
