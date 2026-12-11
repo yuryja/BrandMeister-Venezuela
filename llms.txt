@@ -16,6 +16,7 @@ BrandMeister Venezuela administra y coordina la infraestructura de repetidores D
 - [Preguntas Frecuentes (FAQ)](https://brandmeisteryv.net/faq/): Respuestas técnicas y operativas sobre DMR, uso sin internet, codeplugs, repetidores y buenas prácticas.
 - [Galería Comunitaria](https://brandmeisteryv.net/galeria/): Archivo fotográfico y audiovisual de instalaciones en cerros, antenas, duplexores y trabajo de campo.
 - [Contacto y Soporte Oficial](https://brandmeisteryv.net/contacto/): Canales de atención técnica con los administradores y Sysops de la red.
+- [Política de Privacidad y Cookies](https://brandmeisteryv.net/privacidad/): Qué datos se tratan, analítica anónima sin IP guardada, cookies necesarias y derechos del RGPD.
 
 ## Monitoreo en Vivo de Talkgroups
 

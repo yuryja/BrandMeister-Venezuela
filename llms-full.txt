@@ -157,6 +157,14 @@ El portal [BrandMeister Venezuela](https://brandmeisteryv.net/) integra un ecosi
 - **URL**: [https://brandmeisteryv.net/blog/](https://brandmeisteryv.net/blog/)
 - **Funcionalidad**: Publicaciones especializadas elaboradas por el equipo de Sysops sobre configuración de radios, procedimientos de emergencia, novedades de la red y ruedas temáticas.
 
+### 8. Privacidad, Datos y Cookies
+- **URL**: [https://brandmeisteryv.net/privacidad/](https://brandmeisteryv.net/privacidad/)
+- **Analítica**: Se cuentan visitas y reproducciones con un identificador anónimo que cambia cada día. La dirección IP no se guarda en ningún registro; solo se usa en memoria para estimar país y ciudad y para frenos de abuso, mediante huellas diarias.
+- **Plazos**: Analíticas y registro de actividad, 365 días. Mensajes del formulario de contacto, 365 días. Caché de ubicación, 30 días.
+- **Cookies**: Solo necesarias: sesión del panel de administración y reCAPTCHA de Google en formularios. No hay cookies de publicidad ni de seguimiento.
+- **Preferencias**: Se respetan las señales "No rastrear" (DNT) y Control Global de Privacidad (GPC) del navegador.
+- **Derechos**: Acceso, rectificación, supresión, limitación, oposición y portabilidad, a través de sysop@brandmeisteryv.net.
+
 ---
 
 ## 8. Normas de Etiqueta y Buenas Prácticas Operativas en DMR
