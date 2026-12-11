@@ -122,8 +122,10 @@ function bm_send_reset(array $user) {
 function bm_recent_attempts_from_ip($action, $seconds) {
     $pdo = get_db_connection();
     if (!$pdo) return 0;
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM bm_activity_logs WHERE action = :a AND ip_address = :ip AND created_at > DATE_SUB(NOW(), INTERVAL :s SECOND)");
-    $stmt->execute([':a' => $action, ':ip' => $_SERVER['REMOTE_ADDR'] ?? '', ':s' => (int)$seconds]);
+    $hash = bm_daily_ip_hash();
+    if ($hash === null) return 0;
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM bm_activity_logs WHERE action = :a AND ip_hash = :ip AND created_at > DATE_SUB(NOW(), INTERVAL :s SECOND)");
+    $stmt->execute([':a' => $action, ':ip' => $hash, ':s' => (int)$seconds]);
     return (int)$stmt->fetchColumn();
 }
 

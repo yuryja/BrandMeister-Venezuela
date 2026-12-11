@@ -96,8 +96,8 @@ if (!$captcha['ok']) {
 $pdo = get_db_connection();
 if ($pdo) {
     try {
-        $recent = $pdo->prepare("SELECT COUNT(*) FROM `bm_contact_messages` WHERE ip_address = :ip AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)");
-        $recent->execute([':ip' => $_SERVER['REMOTE_ADDR'] ?? '']);
+        $recent = $pdo->prepare("SELECT COUNT(*) FROM `bm_contact_messages` WHERE ip_hash = :ip AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+        $recent->execute([':ip' => bm_daily_ip_hash() ?? '']);
         if ((int)$recent->fetchColumn() >= 5) {
             send_json([
                 'success' => false,
@@ -111,7 +111,7 @@ if ($pdo) {
 
 // 5. Generación de código único de Ticket
 $ticketId = 'BM-734-' . strtoupper(substr(md5(uniqid((string)mt_rand(), true)), 0, 6));
-$ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'desconocida';
+$ipHash = bm_daily_ip_hash();
 $userAgent = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
 
 // 6. Almacenamiento en Base de Datos MySQL (si la conexión está activa)
@@ -120,7 +120,7 @@ $pdo = get_db_connection();
 if ($pdo) {
     try {
         $stmt = $pdo->prepare("INSERT INTO `bm_contact_messages`
-            (`ticket_id`, `name`, `callsign`, `dmr_id`, `email`, `phone`, `category`, `state_region`, `subject`, `message`, `ip_address`, `user_agent`, `status`)
+            (`ticket_id`, `name`, `callsign`, `dmr_id`, `email`, `phone`, `category`, `state_region`, `subject`, `message`, `ip_hash`, `user_agent`, `status`)
             VALUES (:ticket, :name, :callsign, :dmr_id, :email, :phone, :category, :state_region, :subject, :message, :ip, :ua, 'unread')");
 
         $stmt->execute([
@@ -134,7 +134,7 @@ if ($pdo) {
             ':state_region' => $state_region ?: null,
             ':subject'      => $subject,
             ':message'      => $message,
-            ':ip'           => $ipAddress,
+            ':ip'           => $ipHash,
             ':ua'           => $userAgent
         ]);
     } catch (Exception $e) {
@@ -165,7 +165,6 @@ $mailBody .= "MENSAJE:\n";
 $mailBody .= "-----------------------------------------------------\n";
 $mailBody .= "$message\n\n";
 $mailBody .= "=====================================================\n";
-$mailBody .= "IP de Origen: $ipAddress\n";
 $mailBody .= "Navegador:    $userAgent\n";
 
 $mailHtml = bm_mail_layout(
